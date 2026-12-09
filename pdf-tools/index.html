@@ -63,6 +63,7 @@ aside{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}
 .seg label:has(input:focus-visible){outline:2px solid var(--acc)}
 .f{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:center;gap:8px;font-size:14px}
 .f select,.f input{width:100%}
+.f[hidden]{display:none}
 .hint{font-size:13px;color:var(--dim);margin:0}
 .modal{position:fixed;inset:0;background:rgba(10,12,25,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 .modal[hidden]{display:none}
@@ -88,6 +89,19 @@ aside{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}
 .crop{position:absolute;outline:2px solid #fff;box-shadow:0 0 0 1px #000,0 0 0 9999px rgba(0,0,0,.5);pointer-events:none}
 .crop.tmp{outline-style:dashed}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:14px}.check input{flex:none;margin-top:4px;width:18px;height:18px;accent-color:var(--acc)}
+.cut{position:absolute;z-index:2;left:-1px;right:-1px;top:-1px;background:#0e7a5a;color:#fff;font-size:12px;font-weight:700;border-radius:10px 10px 0 0;padding:3px 8px 3px 36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg.start{padding-top:30px;border-color:#0e7a5a}
+.pg.start .ck{top:3px;width:22px;height:22px;z-index:3}
+.secs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+.secs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
+.secs li.off{opacity:.5}
+.secs input[type=text]{min-height:34px;padding:0 8px;font-size:14px}
+.secs .rg{font-size:12px;color:var(--dim);white-space:nowrap}
+.secs button{min-height:34px;padding:0 8px;font-size:13px}
+.secs input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+details summary{cursor:pointer;font-size:14px;color:var(--acc);font-weight:500;min-height:32px;display:flex;align-items:center}
+details textarea{width:100%;font:14px/1.5 "Noto Sans KR",sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
+.row2{display:flex;flex-wrap:wrap;gap:8px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}
 .toast.on{opacity:1}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static}}
@@ -145,6 +159,22 @@ aside{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}
       <button class="pri" id="savePdf">PDF 저장</button>
     </div>
 
+    <div class="box" id="secBox">
+      <h2>챕터별로 나누기 <small id="secInfo"></small></h2>
+      <p class="hint">챕터가 시작하는 쪽만 정하면, 다음 챕터 앞까지가 파일 하나가 돼요.</p>
+      <button id="secBm">책갈피(목차)에서 불러오기</button>
+      <label class="check"><input type="checkbox" id="secDeep"><span>하위 목차(절)까지 나누기</span></label>
+      <button id="secMark">선택한 쪽에서 새 챕터 시작</button>
+      <details id="secDet"><summary>쪽 번호로 한꺼번에 입력하기</summary>
+        <textarea id="secText" rows="7" placeholder="1 머리말&#10;15 1장 세포의 구조&#10;48 2장 물질대사&#10;90-120 3장 유전 (끝쪽도 적을 수 있어요)"></textarea>
+        <div class="f"><span>쪽 번호 기준</span><select id="secBase"><option value="pdf">PDF 쪽 번호 (작업대 번호)</option><option value="book">책에 인쇄된 쪽 번호</option></select></div>
+        <div class="f" id="secOffRow" hidden><span>책 1쪽 위치</span><span style="display:flex;gap:6px;align-items:center;font-size:14px">작업대 <input type="number" id="secOff" value="1" min="1" style="width:6em">번째 쪽</span></div>
+        <button id="secApply">이대로 나누기</button>
+      </details>
+      <ol class="secs" id="secList"></ol>
+      <div class="row2"><button class="pri" id="secSave" style="flex:1">챕터별로 저장 (ZIP)</button><button id="secClear">모두 지우기</button></div>
+    </div>
+
     <div class="box">
       <h2>나눠서 저장</h2>
       <div class="f"><span>나누는 단위</span><select id="splitN"><option value="1">한 페이지씩</option><option value="2">2쪽씩</option><option value="3">3쪽씩</option><option value="4">4쪽씩</option><option value="5">5쪽씩</option><option value="10">10쪽씩</option></select></div>
@@ -182,7 +212,7 @@ const $=id=>document.getElementById(id);
 const PJ='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let tt;const toast=m=>{const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)};
-const srcs=new Map(),thumbs=new Map();let pages=[],sel=new Set(),last=null,sid=1,pid=1;const undoS=[];
+const srcs=new Map(),thumbs=new Map();let pages=[],sel=new Set(),last=null,sid=1,pid=1,cuts=new Map(),frontOff=false;const undoS=[];
 
 if(window.pdfjsLib){
   pdfjsLib.GlobalWorkerOptions.workerSrc=PJ+'pdf.worker.min.js';
@@ -279,9 +309,10 @@ const EMPTY=`<div class="empty" id="empty">
 function render(){
   if(!pages.length){grid.innerHTML=EMPTY;$('fileIn2').onchange=e=>{addFiles(e.target.files);e.target.value=''};$('sample').onclick=sample}
   else grid.innerHTML=pages.map((p,n)=>{const s=srcs.get(p.src),key=tkey(p),lbl=s.kind==='pdf'?`${s.name} ${p.i+1}쪽`:s.name;
-    return `<div class="pg${sel.has(p.id)?' sel':''}" draggable="true" data-id="${p.id}" title="${esc(lbl)}"><span class="ck"></span>${hasEd(p.ed)?'<span class="ed">편집됨</span>':''}<div class="th"><img alt="" data-key="${key}" style="transform:rotate(${p.rot}deg)"${thumbs.has(key)?` src="${thumbs.get(key)}"`:''}></div><div class="meta"><span class="no">${n+1}</span><span class="nm">${esc(lbl)}</span></div></div>`}).join('');
+    const ct=cuts.get(p.id);
+    return `<div class="pg${sel.has(p.id)?' sel':''}${ct?' start':''}" draggable="true" data-id="${p.id}" title="${esc(lbl)}">${ct?`<span class="cut">${esc(ct.name||'이름 없는 챕터')}</span>`:''}<span class="ck"></span>${hasEd(p.ed)?'<span class="ed">편집됨</span>':''}<div class="th"><img alt="" data-key="${key}" style="transform:rotate(${p.rot}deg)"${thumbs.has(key)?` src="${thumbs.get(key)}"`:''}></div><div class="meta"><span class="no">${n+1}</span><span class="nm">${esc(lbl)}</span></div></div>`}).join('');
   grid.querySelectorAll('img[data-key]:not([src])').forEach(im=>io.observe(im));
-  info();
+  info();renderSecs();
 }
 function info(){
   sel=new Set([...sel].filter(id=>pages.some(p=>p.id===id)));
@@ -291,11 +322,11 @@ function info(){
   $('selAll').disabled=$('selNone').disabled=!pages.length;$('undo').disabled=!undoS.length;
   ['savePdf','saveSplit','saveImg'].forEach(id=>$(id).disabled=!pages.length);
 }
-function refreshSel(){grid.querySelectorAll('.pg').forEach(el=>el.classList.toggle('sel',sel.has(+el.dataset.id)));info()}
+function refreshSel(){grid.querySelectorAll('.pg').forEach(el=>el.classList.toggle('sel',sel.has(+el.dataset.id)));info();$('secMark').disabled=!sel.size}
 
 // ---------- 되돌리기와 편집
-function push(){undoS.push(JSON.stringify(pages));if(undoS.length>100)undoS.shift();info()}
-function undo(){if(!undoS.length)return;pages=JSON.parse(undoS.pop());render()}
+function push(){undoS.push(JSON.stringify({pages,cuts:[...cuts],frontOff}));if(undoS.length>100)undoS.shift();info()}
+function undo(){if(!undoS.length)return;const o=JSON.parse(undoS.pop());if(Array.isArray(o)){pages=o}else{pages=o.pages;cuts=new Map(o.cuts);frontOff=o.frontOff}render()}
 const selected=()=>pages.filter(p=>sel.has(p.id));
 function rotate(d){if(!sel.size)return;push();for(const p of selected())p.rot=(p.rot+d+360)%360;
   grid.querySelectorAll('.pg.sel img').forEach(im=>{const p=pages.find(x=>x.id==im.closest('.pg').dataset.id);im.style.transform=`rotate(${p.rot}deg)`});info()}
@@ -392,6 +423,57 @@ document.querySelectorAll('input[name=tool]').forEach(r=>r.onchange=()=>{$('eHin
 const stepEd=d=>{const i=pages.findIndex(p=>p.id===eid)+d;if(i>=0&&i<pages.length)openEd(pages[i].id)};
 $('vPrev').onclick=()=>stepEd(-1);$('vNext').onclick=()=>stepEd(1);$('vClose').onclick=()=>{$('viewer').hidden=true;etok++};
 $('viewer').addEventListener('pointerdown',e=>{if(e.target.id==='viewer')$('vClose').click()});
+
+// ---------- 챕터별로 나누기
+function sections(){
+  for(const id of [...cuts.keys()])if(!pages.some(p=>p.id===id))cuts.delete(id);
+  const st=[];pages.forEach((p,i)=>{if(cuts.has(p.id))st.push({id:p.id,s:i,...cuts.get(p.id)})});
+  if(!st.length)return[];
+  if(st[0].s>0)st.unshift({id:null,s:0,name:'앞부분',off:frontOff});
+  return st.map((c,k)=>{const nx=k+1<st.length?st[k+1].s-1:pages.length-1;let e=nx;
+    if(c.end!=null){const ei=pages.findIndex(p=>p.id===c.end);if(ei>=c.s)e=Math.min(ei,pages.length-1)}
+    return{...c,e}});
+}
+function renderSecs(){
+  const ss=sections(),L=$('secList');
+  $('secInfo').textContent=ss.length?`${ss.filter(s=>!s.off).length}개 파일`:'';
+  $('secSave').disabled=!ss.length;$('secClear').disabled=!ss.length;$('secMark').disabled=!sel.size;$('secBm').disabled=!pages.length;
+  L.innerHTML=ss.map((s,k)=>`<li class="${s.off?'off':''}" data-id="${s.id??'front'}"><input type="checkbox" ${s.off?'':'checked'} title="저장에 포함" aria-label="저장에 포함"><input type="text" value="${esc(s.name||'')}" aria-label="챕터 이름"><span class="rg">${s.s+1}~${s.e+1}쪽</span><button data-a="one" title="이 챕터만 PDF로 저장">저장</button></li>`).join('');
+}
+const secOf=li=>li.dataset.id==='front'?null:+li.dataset.id;
+$('secList').addEventListener('change',e=>{const li=e.target.closest('li');if(!li)return;const id=secOf(li);push();
+  if(e.target.type==='checkbox'){if(id==null)frontOff=!e.target.checked;else cuts.get(id).off=!e.target.checked;renderSecs()}
+  else if(e.target.type==='text'){if(id!=null){cuts.get(id).name=e.target.value.trim();render()}}});
+$('secList').addEventListener('click',e=>{const b=e.target.closest('button[data-a=one]');if(!b)return;const li=b.closest('li'),id=secOf(li),s=sections().find(x=>(x.id??null)===id);if(!s)return;
+  run(async()=>{const r=await makePdf(pages.slice(s.s,s.e+1),s.name);await saveFile(new Blob([r.bytes],{type:'application/pdf'}),fname(s.name||'챕터')+'.pdf')})});
+$('secMark').onclick=()=>{const ps=selected();if(!ps.length){toast('먼저 챕터가 시작하는 쪽을 눌러 선택하세요');return}push();
+  for(const p of ps){if(!cuts.has(p.id))cuts.set(p.id,{name:`${sections().length+1}부분`,end:null})}sel.clear();render();toast('챕터 시작을 표시했어요. 오른쪽 목록에서 이름을 바꿀 수 있어요')};
+$('secClear').onclick=()=>{push();cuts.clear();frontOff=false;render();toast('챕터 나누기를 모두 지웠어요')};
+$('secBase').onchange=e=>{$('secOffRow').hidden=e.target.value!=='book'};
+$('secApply').onclick=()=>{
+  const off=$('secBase').value==='book'?(+$('secOff').value||1)-1:0,nc=new Map(),bad=[];
+  for(const line of $('secText').value.split('\n')){const t=line.trim();if(!t)continue;const m=t.match(/^(\d+)\s*(?:[-~]\s*(\d+))?\s*[.:)]?\s*(.*)$/);
+    if(!m){bad.push(t);continue}const a=+m[1]+off,b=m[2]?+m[2]+off:null;const pa=pages[a-1];if(!pa){bad.push(t);continue}
+    nc.set(pa.id,{name:m[3].trim()||`${a}쪽부터`,end:b&&pages[b-1]?pages[b-1].id:null})}
+  if(!nc.size){toast('맨 앞에 쪽 번호를 적어 주세요. 예: 15 1장 세포의 구조');return}
+  push();cuts=nc;frontOff=false;render();toast(bad.length?`${nc.size}개로 나눴어요. 읽지 못한 줄 ${bad.length}개는 건너뛰었어요`:`${nc.size}개 챕터로 나눴어요`)};
+$('secBm').onclick=async()=>{
+  const nc=new Map(),deep=$('secDeep').checked,used=[...new Set(pages.map(p=>p.src))].map(id=>srcs.get(id)).filter(s=>s.kind==='pdf');
+  for(const s of used){let ol=null;try{ol=await s.doc.getOutline()}catch(e){}if(!ol)continue;
+    const walk=async(items,lv)=>{for(const it of items){
+      try{let d=it.dest;if(typeof d==='string')d=await s.doc.getDestination(d);
+        if(Array.isArray(d)){const r=d[0],idx=typeof r==='number'?r:await s.doc.getPageIndex(r),pg=pages.find(p=>p.src===s.id&&p.i===idx);
+          if(pg&&!nc.has(pg.id))nc.set(pg.id,{name:(it.title||'').trim(),end:null})}}catch(e){}
+      if(deep&&lv<2&&it.items&&it.items.length)await walk(it.items,lv+1)}};
+    await walk(ol,1)}
+  if(!nc.size){toast('이 PDF에는 목차 책갈피가 없어요. 쪽 번호로 입력하거나 쪽을 골라 표시해 주세요');$('secDet').open=true;return}
+  push();cuts=nc;frontOff=false;render();toast(`책갈피에서 ${nc.size}개 챕터를 찾았어요`)};
+const fname=s=>String(s).replace(/[\\/:*?"<>|\n\r\t]/g,'_').replace(/\s+/g,' ').trim().slice(0,80)||'챕터';
+$('secSave').onclick=()=>run(async()=>{const ss=sections().filter(s=>!s.off);if(!ss.length){toast('저장할 챕터가 없어요');return}
+  const zip=new JSZip();
+  for(const [k,s] of ss.entries()){busy('챕터별로 저장하는 중',k/ss.length,`${k+1} / ${ss.length} ${s.name||''}`);
+    const r=await makePdf(pages.slice(s.s,s.e+1),`${k+1} / ${ss.length}개 챕터`);zip.file(`${pad(k+1,ss.length)}_${fname(s.name||'챕터')}.pdf`,r.bytes)}
+  busy('ZIP으로 묶는 중',1,'');await saveFile(await zip.generateAsync({type:'blob'}),base()+'_챕터별.zip')});
 
 // ---------- 저장
 const scopeVal=()=>document.querySelector('input[name=scope]:checked').value;
