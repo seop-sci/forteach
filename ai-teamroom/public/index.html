@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 팀룸</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><span class="logo">팀</span><div><b>AI 팀룸</b><small>만들고, 서로 검토하고</small></div></div>
+  <button id="newRoom" class="primary wide">+ 새 작업방</button>
+  <ul id="roomList"></ul>
+  <button id="openSettings" class="ghost wide">⚙ 에이전트 설정</button>
+</aside>
+
+<main id="main">
+  <header id="roomHead"><h1 id="roomTitle">새 작업방</h1><span id="roomStatus" class="badge"></span>
+    <div class="spacer"></div>
+    <button id="copyFinal" class="ghost" hidden>최종본 복사</button>
+    <button id="saveFinal" class="ghost" hidden>최종본 저장(.md)</button>
+    <button id="deleteRoom" class="ghost danger" hidden>방 삭제</button>
+  </header>
+
+  <section id="feed">
+    <div id="welcome">
+      <h2>무엇을 만들까요?</h2>
+      <p>한 AI가 만들고, 다른 AI가 검토합니다. 검토에서 "수정 필요"가 나오면 만든 AI가 고쳐서 다시 검토를 받습니다.</p>
+      <p class="hint">처음이라면 만드는 AI와 검토하는 AI를 모두 <b>연습용 가짜 AI</b>로 두고 흐름을 먼저 보세요.</p>
+    </div>
+  </section>
+
+  <div id="working" hidden><span class="dots"><i></i><i></i><i></i></span><span id="workingText"></span><button id="stopBtn" class="ghost">중지</button></div>
+
+  <div id="retryBar" hidden><span id="retryText"></span><button id="retryBtn" class="primary">다시 시도</button></div>
+
+  <form id="composer">
+    <div class="pickers">
+      <label>만드는 AI <select id="maker"></select></label>
+      <label>검토하는 AI <select id="reviewer"></select></label>
+      <label>최대 회차 <select id="rounds"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
+    </div>
+    <div class="row">
+      <textarea id="input" rows="3" placeholder="예: 초등 5학년 분수 덧셈 학습지 문제 10개와 정답을 만들어 줘 (Ctrl+Enter로 보내기)"></textarea>
+      <button id="sendBtn" class="primary" type="submit">보내기</button>
+    </div>
+  </form>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>에이전트 설정</h2>
+    <p class="hint"><b>CLI 방식</b>은 PC에 설치하고 로그인해 둔 claude, codex, gemini 명령을 그대로 씁니다(구독 요금제로 사용). 모델 칸을 누르면 고를 수 있는 예시가 나오고 직접 적어도 됩니다. Gemini 무료 요금제는 pro 모델 한도가 0일 수 있으니 flash 계열을 쓰세요. <b>API 방식</b>은 API 키로 직접 부르고 사용량만큼 요금이 나옵니다. 키는 이 PC의 data/config.json 에만 저장됩니다.</p>
+    <div id="agentRows"></div>
+    <label class="block">CLI 작업 폴더 (비우면 사용자 폴더)<input id="workDir" placeholder="예: C:\Users\me\projects\demo"></label>
+    <div class="actions"><button type="button" id="checkCli" class="ghost">CLI 설치 확인</button><div class="spacer"></div><button value="cancel" class="ghost">닫기</button><button id="saveSettings" value="save" class="primary">저장</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
