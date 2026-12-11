@@ -64,3 +64,8 @@ dialog h2{margin-top:0}
 .agentRow .status{font-size:12px;color:var(--muted)}
 .block{display:block;font-size:14px;margin:10px 0}
 .actions{display:flex;gap:8px;margin-top:14px}
+#retryBar{display:flex;align-items:center;gap:10px;padding:8px 20px;background:#fdf0e1;color:var(--warn);font-size:14px}
+#retryBar[hidden]{display:none}
+#retryBar span{flex:1}
+.sys details{margin-top:4px;color:var(--muted);text-align:left;max-width:900px;margin-left:auto;margin-right:auto}
+.sys details pre{white-space:pre-wrap;word-break:break-all;font:12px/1.4 Consolas,monospace;background:#f1f1ef;padding:8px;border-radius:6px}

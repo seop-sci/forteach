@@ -54,7 +54,7 @@ function newRoom() {
   if (es) es.close(); es = null; current = null;
   $('#roomTitle').textContent = '새 작업방'; $('#roomStatus').textContent = ''; $('#roomStatus').className = 'badge';
   $('#feed').innerHTML = ''; $('#feed').append(welcomeEl.cloneNode(true));
-  $('#working').hidden = true;
+  $('#working').hidden = true; $('#retryBar').hidden = true;
   for (const b of ['#copyFinal', '#saveFinal', '#deleteRoom']) $(b).hidden = true;
   $('#sendBtn').disabled = false;
   $('#input').placeholder = '예: 초등 5학년 분수 덧셈 학습지 문제 10개와 정답을 만들어 줘 (Ctrl+Enter로 보내기)';
@@ -69,7 +69,8 @@ function renderRoom(room) {
   $('#maker').value = room.maker; $('#reviewer').value = room.reviewer; $('#rounds').value = room.maxRounds;
   const atBottom = $('#feed').scrollHeight - $('#feed').scrollTop - $('#feed').clientHeight < 80;
   $('#feed').innerHTML = room.messages.map(m => {
-    if (m.role === 'system') return `<div class="sys ${m.error ? 'error' : ''}">${esc(m.text)}</div>`;
+    if (m.role === 'system') return `<div class="sys ${m.error ? 'error' : ''}">${esc(m.text)}` +
+      (m.detail ? `<details><summary>자세히 보기</summary><pre>${esc(m.detail)}</pre></details>` : '') + '</div>';
     const who = m.role === 'user' ? 'user' : m.agent;
     const name = m.role === 'user' ? '나' : label(m.agent);
     let tags = '';
@@ -85,6 +86,8 @@ function renderRoom(room) {
   $('#working').hidden = !busy;
   if (busy && room.working) $('#workingText').textContent = `${label(room.working.agent)}가 ${room.working.kind === 'make' ? '결과물을 만드는' : '검토하는'} 중입니다…`;
   $('#sendBtn').disabled = busy;
+  $('#retryBar').hidden = busy || !room.resume;
+  if (room.resume) $('#retryText').textContent = `${room.resume.round}회차 ${room.resume.stage === 'make' ? '결과물 만들기' : '검토'} 단계에서 멈췄습니다. 아래에서 AI를 바꾼 뒤 눌러도 됩니다.`;
   $('#copyFinal').hidden = $('#saveFinal').hidden = !room.final;
   $('#deleteRoom').hidden = false;
   $('#input').placeholder = '더 고칠 점이나 이어서 할 일을 적으면 같은 팀이 이어서 작업합니다 (Ctrl+Enter)';
@@ -118,8 +121,9 @@ async function openSettings() {
     <div class="agentRow" data-id="${id}">
       <span class="name">${esc(a.label)}</span><span class="status" data-status="${id}"></span>
       <span>방식</span><select data-f="mode"><option value="cli">CLI (설치된 명령 사용)</option><option value="api">API 키</option></select>
-      <span>CLI 모델</span><input data-f="model" placeholder="비우면 CLI 기본 모델" value="${esc(a.model || '')}">
-      <span>API 모델</span><input data-f="apiModel" value="${esc(a.apiModel || '')}">
+      <span>CLI 모델</span><input data-f="model" list="models-${id}" placeholder="${config.cliDefaults[id] ? '비우면 ' + config.cliDefaults[id] : '비우면 CLI 기본 모델'}" value="${esc(a.model || '')}">
+      <datalist id="models-${id}">${(config.suggestions[id] || []).map(x => `<option value="${x}">`).join('')}</datalist>
+      <span>API 모델</span><input data-f="apiModel" list="models-${id}" value="${esc(a.apiModel || '')}">
       <span>API 키</span><input data-f="apiKey" type="password" placeholder="${a.hasKey ? '저장됨 (바꾸려면 새로 입력)' : '없음'}">
     </div>`).join('');
   for (const [id, a] of Object.entries(config.agents)) {
@@ -151,6 +155,11 @@ $('#composer').addEventListener('submit', send);
 $('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) send(e); });
 $('#newRoom').onclick = newRoom;
 $('#roomList').onclick = e => { const li = e.target.closest('li'); if (li) openRoom(li.dataset.id); };
+$('#retryBtn').onclick = async () => {
+  if (!current) return;
+  try { await api(`/api/rooms/${current.id}/retry`, { maker: $('#maker').value, reviewer: $('#reviewer').value, maxRounds: Number($('#rounds').value) }); }
+  catch (err) { alert(err.message); }
+};
 $('#stopBtn').onclick = () => current && api(`/api/rooms/${current.id}/stop`, {});
 $('#copyFinal').onclick = () => current && copy(current.final);
 $('#saveFinal').onclick = () => {

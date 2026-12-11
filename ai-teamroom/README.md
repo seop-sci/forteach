@@ -41,9 +41,15 @@ npm install -g @google/gemini-cli
 
 - Claude: `claude -p --output-format json`
 - Codex: `codex exec --skip-git-repo-check --sandbox read-only --output-last-message <임시파일> -`
-- Gemini: `gemini --output-format json`
+- Gemini: `gemini --output-format json -m gemini-2.5-flash` (모델 칸을 비우면 무료 요금제에서 되는 flash를 씁니다)
 
 API 키는 이 PC의 `data/config.json` 에만 저장되고 git에는 올라가지 않습니다. 서버는 `127.0.0.1` 에서만 열리므로 다른 PC에서는 접속할 수 없습니다.
+
+## 오류가 났을 때
+
+- 한도 초과, 로그인 만료, 명령을 찾지 못함 같은 오류는 쉬운 한국어로 보여 주고, 원문은 "자세히 보기"에 둡니다.
+- 오류나 중지로 멈추면 "다시 시도" 버튼이 나타납니다. 만드는 AI나 검토하는 AI를 바꾼 뒤 누르면 멈춘 단계부터 이어서 합니다.
+- Gemini 무료 요금제는 pro 모델 한도가 0일 수 있습니다. 설정의 모델 칸에서 flash 계열을 고르세요.
 
 ## 파일 구성
 

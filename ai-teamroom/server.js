@@ -27,7 +27,7 @@ const DEFAULT_CONFIG = {
   agents: {
     claude: { label: 'Claude', mode: 'cli', model: '', apiModel: 'claude-opus-5-5', apiKey: '' },
     codex: { label: 'ChatGPT (Codex)', mode: 'cli', model: '', apiModel: 'gpt-5', apiKey: '' },
-    gemini: { label: 'Gemini', mode: 'cli', model: '', apiModel: 'gemini-2.5-pro', apiKey: '' },
+    gemini: { label: 'Gemini', mode: 'cli', model: '', apiModel: 'gemini-2.5-flash', apiKey: '' },
     mock: { label: '연습용 가짜 AI', mode: 'mock', model: '', apiModel: '', apiKey: '' },
   },
 };
@@ -39,12 +39,23 @@ function loadConfig() {
   if (typeof saved.workDir === 'string') cfg.workDir = saved.workDir;
   for (const id of Object.keys(cfg.agents)) Object.assign(cfg.agents[id], (saved.agents || {})[id] || {});
   cfg.agents.mock.mode = 'mock';
+  // 예전 기본값(pro)은 무료 요금제에서 한도가 0이라 flash로 옮김
+  if (cfg.agents.gemini.apiModel === 'gemini-2.5-pro') cfg.agents.gemini.apiModel = 'gemini-2.5-flash';
   return cfg;
+}
+
+// 비워 두면 쓰는 CLI 모델. Gemini는 무료 요금제에서 되는 flash를 기본으로 씀 (추측: 2026-12 기준 무료 한도 있음)
+const CLI_DEFAULT_MODEL = { claude: '', codex: '', gemini: 'gemini-2.5-flash' };
+// 설정 화면에서 고를 수 있게 보여 줄 모델 예시 (직접 입력도 가능)
+const MODEL_SUGGESTIONS = {
+  claude: ['sonnet', 'opus', 'haiku'],
+  codex: [],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-3.1-pro-preview'],
 }
 function saveConfig(cfg) { fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2)); }
 
 function publicConfig(cfg) {
-  const out = { workDir: cfg.workDir, agents: {} };
+  const out = { workDir: cfg.workDir, agents: {}, cliDefaults: CLI_DEFAULT_MODEL, suggestions: MODEL_SUGGESTIONS };
   for (const [id, a] of Object.entries(cfg.agents)) {
     out.agents[id] = { label: a.label, mode: a.mode, model: a.model, apiModel: a.apiModel, hasKey: !!a.apiKey };
   }
@@ -92,7 +103,8 @@ function tryJson(s, pick) {
 }
 
 async function callCli(id, agent, prompt, cwd, signal) {
-  const model = agent.model && SAFE_ARG.test(agent.model) ? agent.model : '';
+  const want = agent.model || CLI_DEFAULT_MODEL[id] || '';
+  const model = want && SAFE_ARG.test(want) ? want : '';
   if (id === 'claude') {
     const args = ['-p', '--output-format', 'json'];
     if (model) args.push('--model', model);
@@ -195,6 +207,49 @@ async function callAgent(id, prompt, signal) {
   return text.trim();
 }
 
+// ---------------------------------------------------------------- 쉬운 오류 설명
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function koDate(s) {
+  const m = s.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})?\s*(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+  if (!m || !MON[m[1].toLowerCase()]) return s;
+  let h = Number(m[4]); const ap = (m[6] || '').toUpperCase();
+  if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+  const ampm = h < 12 ? '오전' : '오후'; const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${MON[m[1].toLowerCase()]}월 ${Number(m[2])}일 ${ampm} ${h12}:${m[5]}`;
+}
+function errorDetail(raw) {
+  const lines = String(raw || '').split(/\r?\n/).filter(l => l.trim());
+  const errs = lines.filter(l => /error|오류|exception|failed/i.test(l) && !/^warning/i.test(l.trim()));
+  return [...new Set(errs.length ? errs : lines)].join('\n').slice(-1500);
+}
+function friendlyError(label, raw, cliMode) {
+  const r = String(raw || '');
+  const model = (r.match(/model:\s*([\w.\-]+)/) || [])[1];
+  const retry = (r.match(/retry in\s*([\dhms.]+)/i) || [])[1];
+  if (/\b429\b|quota|RESOURCE_EXHAUSTED|rate.?limit|usage limit/i.test(r)) {
+    const free = /free.?tier|limit:\s*0/i.test(r);
+    const until = (r.match(/try again (?:at|after)\s+([^.\n]*?\d{1,2}:\d{2}\s*(?:[AP]M)?)/i) || [])[1];
+    let t = `${label} 사용량 한도 초과입니다.`;
+    if (until) t += ` ${koDate(until)} 이후에 다시 쓸 수 있습니다.`;
+    else if (retry && !/limit:\s*0/.test(r)) t += ` 약 ${retry.replace(/\.\d+s$/, 's')} 뒤에 다시 쓸 수 있습니다.`;
+    if (free) t += ` 무료 요금제에서는 ${model ? model + ' 모델을' : '이 모델을'} 쓸 수 없거나 한도를 다 썼습니다. 설정에서 더 가벼운 모델(예: gemini-2.5-flash, gemini-2.5-flash-lite)로 바꿔 보세요.`;
+    t += ' 다른 AI를 고른 뒤 "다시 시도"를 누르면 멈춘 단계부터 이어서 합니다.';
+    return t;
+  }
+  if (/is not recognized|not found.*command|command not found|ENOENT|인식되지 않습니다|실행 실패/i.test(r))
+    return `${label} 명령을 찾지 못했습니다. 설치되어 있는지, 새 명령 창에서 실행되는지 확인하세요. 설정의 "CLI 설치 확인" 버튼으로 볼 수 있습니다.`;
+  if (/\b401\b|\b403\b|unauthori[sz]ed|invalid.?api.?key|API_KEY_INVALID|permission denied|not logged in|log ?in|authenticat/i.test(r))
+    return cliMode
+      ? `${label} 로그인이 안 되어 있거나 만료되었습니다. 명령 창에서 해당 CLI를 한 번 실행해 로그인한 뒤 다시 시도하세요.`
+      : `${label} API 키가 틀렸거나 권한이 없습니다. 설정에서 키를 확인하세요.`;
+  if (/\b404\b|model.*not (found|supported)|unknown model|invalid model/i.test(r))
+    return `${label}에서 ${model || '지정한'} 모델을 찾지 못했습니다. 설정에서 모델 이름을 확인하거나 비워 두세요.`;
+  if (/\b5\d\d\b|overloaded|unavailable|ECONNRESET|ETIMEDOUT|fetch failed/i.test(r))
+    return `${label} 서버가 바쁘거나 연결이 끊겼습니다. 잠시 뒤 "다시 시도"를 누르세요.`;
+  if (/빈 응답/.test(r)) return r;
+  return `${label} 호출 중 문제가 생겼습니다. 아래 자세히 보기의 원문을 확인하세요.`;
+}
+
 // ---------------------------------------------------------------- 프롬프트
 function history(room) {
   return room.messages.filter(m => m.role === 'user').map(m => '- ' + m.text).join('\n');
@@ -250,38 +305,50 @@ function addMessage(room, msg) {
   room.messages.push(m); persist(room); return m;
 }
 
-async function runCycle(room) {
+async function runCycle(room, resume) {
   const ac = new AbortController();
   running.set(room.id, ac);
-  room.status = 'running'; room.working = null; persist(room);
+  room.status = 'running'; room.working = null; room.resume = null; persist(room);
   const cfg = loadConfig();
   const name = id => (cfg.agents[id] || {}).label || id;
-  let draft = room.final || '';
-  let review = '';
+  // state: 지금 어느 회차의 어느 단계인지. 실패하면 이 상태를 저장해 그 단계부터 다시 시도
+  const state = resume
+    ? { ...resume }
+    : { round: 1, stage: 'make', draft: room.final || '', review: '' };
   try {
-    for (let round = 1; round <= room.maxRounds; round++) {
-      room.working = { agent: room.maker, kind: 'make' }; persist(room);
-      draft = await callAgent(room.maker, makerPrompt(room, draft, review), ac.signal);
-      addMessage(room, { role: 'agent', agent: room.maker, kind: 'make', round, text: draft });
-
+    for (; state.round <= room.maxRounds; state.round++) {
+      if (state.stage === 'make') {
+        room.working = { agent: room.maker, kind: 'make' }; persist(room);
+        state.draft = await callAgent(room.maker, makerPrompt(room, state.draft, state.review), ac.signal);
+        addMessage(room, { role: 'agent', agent: room.maker, kind: 'make', round: state.round, text: state.draft });
+        state.stage = 'review';
+      }
       room.working = { agent: room.reviewer, kind: 'review' }; persist(room);
-      const prev = review;
-      review = await callAgent(room.reviewer, reviewerPrompt(room, draft, prev), ac.signal);
+      const review = await callAgent(room.reviewer, reviewerPrompt(room, state.draft, state.review), ac.signal);
       const verdict = parseVerdict(review);
-      addMessage(room, { role: 'agent', agent: room.reviewer, kind: 'review', round, text: review, verdict });
-      room.final = draft;
+      addMessage(room, { role: 'agent', agent: room.reviewer, kind: 'review', round: state.round, text: review, verdict });
+      room.final = state.draft;
+      state.review = review; state.stage = 'make';
       if (verdict === 'pass') {
         room.working = null; room.status = 'done';
-        addMessage(room, { role: 'system', text: `${name(room.reviewer)}의 검토를 통과했습니다. (${round}회차)` });
+        addMessage(room, { role: 'system', text: `${name(room.reviewer)}의 검토를 통과했습니다. (${state.round}회차)` });
         return;
       }
     }
     room.working = null; room.status = 'done';
     addMessage(room, { role: 'system', text: `최대 ${room.maxRounds}회차까지 진행했습니다. 마지막 결과물을 최종본으로 둡니다. 더 고칠 점을 말씀하시면 이어서 작업합니다.` });
   } catch (e) {
+    const who = room.working ? room.working.agent : room.maker;
     room.working = null;
-    room.status = ac.signal.aborted ? 'stopped' : 'error';
-    addMessage(room, { role: 'system', error: !ac.signal.aborted, text: ac.signal.aborted ? '작업을 중지했습니다.' : '오류: ' + e.message });
+    if (state.round <= room.maxRounds) room.resume = state;
+    if (ac.signal.aborted) {
+      room.status = 'stopped';
+      addMessage(room, { role: 'system', text: '작업을 중지했습니다. "다시 시도"를 누르면 멈춘 단계부터 이어서 합니다.' });
+    } else {
+      room.status = 'error';
+      const agent = cfg.agents[who] || {};
+      addMessage(room, { role: 'system', error: true, text: friendlyError(name(who), e.message, agent.mode === 'cli'), detail: errorDetail(e.message) });
+    }
   } finally {
     running.delete(room.id);
     persist(room);
@@ -362,7 +429,7 @@ const server = http.createServer(async (req, res) => {
       runCycle(room);
       return send(res, 200, room);
     }
-    const m = p.match(/^\/api\/rooms\/([\w-]+)(\/(events|message|stop|delete))?$/);
+    const m = p.match(/^\/api\/rooms\/([\w-]+)(\/(events|message|stop|delete|retry))?$/);
     if (m) {
       const room = rooms.get(m[1]);
       if (!room) return send(res, 404, { error: '방이 없습니다.' });
@@ -387,6 +454,18 @@ const server = http.createServer(async (req, res) => {
         if (b.maxRounds) room.maxRounds = Math.min(Math.max(Number(b.maxRounds) || 2, 1), 5);
         addMessage(room, { role: 'user', text });
         runCycle(room);
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'retry' && req.method === 'POST') {
+        if (running.has(room.id)) return send(res, 409, { error: '아직 작업 중입니다.' });
+        if (!room.resume) return send(res, 400, { error: '다시 시도할 단계가 없습니다.' });
+        const b = await readBody(req);
+        const agents = loadConfig().agents;
+        if (b.maker && agents[b.maker]) room.maker = b.maker;
+        if (b.reviewer && agents[b.reviewer]) room.reviewer = b.reviewer;
+        if (b.maxRounds) room.maxRounds = Math.min(Math.max(Number(b.maxRounds) || 2, 1), 5);
+        addMessage(room, { role: 'system', text: '실패한 단계부터 다시 시도합니다.' });
+        runCycle(room, room.resume);
         return send(res, 200, { ok: true });
       }
       if (action === 'stop' && req.method === 'POST') {
