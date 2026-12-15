@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>얼굴 정밀 분석</title>
+<meta name="claude:search" content="카메라로 실시간 얼굴을 스캔하거나 사진, 짧은 영상을 올리면 기기 안에서 얼굴 랜드마크 468개를 찾아 삼정, 오안, 대칭, 눈 코 입 비율, 얼굴형을 분석하고 관련 시술의 참고 가격대를 합산해 보여주는 도구입니다. 얼굴 분석 앱, 페이스 스캐너, 성형 견적 계산기와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f3f8,#110b16);--card:light-dark(#ffffff,#1c1424);--ink:light-dark(#1b1222,#f1ecf6);--mute:light-dark(#6c6075,#a99cb4);--line:light-dark(#e6dfeb,#30253a);--plum:#2b1640;--acc:#ff4f78;--mint:#2fd6a8;--ok:light-dark(#d7f6ec,#163a30);--bad:light-dark(#ffe1e8,#3d1724)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Gothic A1","Noto Sans KR",sans-serif;font-weight:800;line-height:1.1;margin:0}
+button,label.btn{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--plum);color:#fff;padding:22px 0 18px}
+header h1{font-size:clamp(28px,5vw,44px)}
+header p{margin:6px 0 0;color:#d9c9ea;font-size:15px}
+</style>
+<header><div class="wrap"><h1>얼굴 정밀 분석</h1><p>카메라, 사진, 영상 모두 기기 안에서만 분석해요. 어디에도 업로드되지 않아요.</p></div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;padding:20px 0 8px;align-items:start}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#140c1c;border-radius:18px;overflow:hidden;position:relative;aspect-ratio:3/4}
+.stage canvas,.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.stage.live canvas,.stage.live video{transform:scaleX(-1)}
+.drop{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#e9def3;padding:24px}
+.drop svg{width:120px;height:auto;margin-bottom:10px}
+#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,12,28,.75);color:#fff;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap}
+#guide{position:absolute;left:50%;top:50%;width:52%;aspect-ratio:3/4;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.45);border-radius:50%}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-weight:700}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.dark{background:var(--plum)}
+.btn input{display:none}
+#status{margin:10px 0 0;font-size:14px;color:var(--mute);min-height:1.5em}
+#status[data-busy="1"]::before{content:"";display:inline-block;width:12px;height:12px;border:2px solid var(--acc);border-right-color:transparent;border-radius:50%;margin-right:8px;vertical-align:-1px;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.tog{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tog button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px}
+.tog button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tips{margin-top:14px;font-size:14px;color:var(--mute)}
+.tips b{color:var(--ink)}
+</style>
+<div class="wrap main">
+  <section>
+    <div class="stage" id="stage">
+      <video id="vid" playsinline muted hidden></video>
+      <canvas id="cv" width="600" height="800" hidden></canvas>
+      <div id="guide" hidden></div>
+      <div id="hint" hidden></div>
+      <div class="drop" id="drop">
+        <div>
+          <svg viewBox="0 0 120 140" fill="none" stroke="#2fd6a8" stroke-width="2"><ellipse cx="60" cy="70" rx="42" ry="56"/><path d="M60 14v112M18 52h84M18 92h84" stroke-dasharray="4 5" opacity=".6"/><circle cx="42" cy="62" r="6"/><circle cx="78" cy="62" r="6"/><path d="M60 66v20l-7 4h14M47 104q13 8 26 0"/></svg>
+          <div><b>카메라로 실시간 스캔</b>하거나<br>정면 사진, 5~10초 영상을 올려 주세요</div>
+        </div>
+      </div>
+    </div>
+    <div class="btns">
+      <button class="btn dark" id="cam">카메라 켜기</button>
+      <button class="btn" id="scan" hidden>스캔 시작</button>
+      <label class="btn alt">사진<input type="file" id="fImg" accept="image/*"></label>
+      <label class="btn alt">영상<input type="file" id="fVid" accept="video/*"></label>
+      <button class="btn alt" id="copy" hidden>결과 복사</button>
+    </div>
+    <p id="status">분석 엔진 준비 중</p>
+    <div class="prog" id="prog" hidden><i></i></div>
+    <div class="tog" id="tog" hidden></div>
+    <div class="tips"><b>정확도 높이는 법</b>: 앞머리를 올리고 무표정으로, 카메라를 눈높이에 두고 50cm 이상 떨어져서(가까우면 광각 왜곡). 실시간 스캔은 얼굴을 점선 안에 맞추고 "스캔 시작"을 누른 뒤 정면을 보다가 고개를 아주 살짝 좌우로 움직이면 돼요.</div>
+  </section>
+
+  <section id="res">
+    <style>
+    .score{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+    .ring{width:120px;height:120px;position:relative}
+    .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+    .ring b{position:absolute;inset:0;display:grid;place-items:center;font:800 38px "Gothic A1",sans-serif}
+    .score h2{font-size:24px}
+    .score p{margin:4px 0 0;color:var(--mute);font-size:14px}
+    .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+    .chip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--ok)}
+    .chip.w{background:var(--bad)}
+    .warn{margin-top:12px;padding:10px 14px;border-radius:12px;background:light-dark(#fff3d6,#3a2c0d);font-size:14px}
+    .warn.g{background:var(--ok)}
+    .empty{color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:28px;text-align:center}
+    </style>
+    <div id="summary"><div class="empty">분석 결과가 여기에 나와요.<br>종합 점수, 얼굴형, 삼정, 오안, 대칭, 눈 코 입 비율, 시술 참고 견적을 한 번에 보여줘요.</div></div>
+  </section>
+</div>
+
+<style>
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;padding:12px 0 8px}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.grp h3{font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.grp h3 span{font:700 15px "Noto Sans KR",sans-serif;color:var(--acc)}
+.m{padding:12px 0;border-top:1px solid var(--line)}
+.grp h3+.m{border-top:0}
+.mh{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.mh span{font-weight:700;font-variant-numeric:tabular-nums}
+.tr{position:relative;height:10px;border-radius:5px;background:var(--line);margin:8px 0 4px}
+.tr .z{position:absolute;top:0;bottom:0;background:var(--ok);border-radius:5px}
+.tr .c{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--mint)}
+.tr .v{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--acc);border:2px solid var(--card)}
+.mf{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.m p{margin:4px 0 0;font-size:14px}
+.seg{display:flex;height:34px;border-radius:10px;overflow:hidden;margin:12px 0 6px;font-size:12px;font-weight:700}
+.seg div{display:grid;place-items:center;color:#fff;white-space:nowrap;overflow:hidden}
+.segl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px;gap:6px;flex-wrap:wrap}
+</style>
+<div class="wrap"><div class="groups" id="groups"></div></div>
+
+<style>
+.est{background:var(--plum);color:#fff;margin-top:12px;padding:28px 0 32px}
+.est h2{font-size:clamp(26px,4vw,36px)}
+.est .sub{color:#d9c9ea;font-size:15px;margin:6px 0 0}
+.tot{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:18px 0 6px}
+.tot b{font:800 clamp(34px,7vw,52px)/1.05 "Gothic A1",sans-serif;color:#fff}
+.tot span{color:#d9c9ea}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
+.cat{background:rgba(255,255,255,.07);border-radius:16px;padding:14px}
+.cat h3{font-size:18px;margin-bottom:6px}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}
+.cat h3+.it{border-top:0}
+.it input{width:22px;height:22px;accent-color:var(--acc)}
+.it .nm{font-weight:700}
+.it .why{display:block;font-size:13px;color:#ffb3c4;font-weight:500}
+.it .pr{font-variant-numeric:tabular-nums;font-size:14px;color:#e9def3;text-align:right}
+.est .note{font-size:13px;color:#cbb8de;margin-top:16px}
+.est .note a{color:#fff}
+.foot{color:var(--mute);font-size:13px;padding:20px 0 32px}
+</style>
+<section class="est" id="est" hidden><div class="wrap">
+  <h2>시술 참고 견적</h2>
+  <p class="sub">분석 결과와 관련된 항목에 표시해 두었어요. 체크한 항목의 가격대를 합산해요.</p>
+  <div class="tot"><b id="total">0원</b><span id="cnt"></span></div>
+  <div class="cats" id="cats"></div>
+  <p class="note">가격은 2026년 온라인 비교 자료(강남언니, 모두닥, 병원비 안내 글)를 모아 잡은 대략적인 범위예요. 병원, 지역(강남은 더 비싼 편), 수술 방법, 마취와 부가세 포함 여부에 따라 크게 달라지고, 실제로 어떤 시술이 맞는지는 전문의 상담으로만 알 수 있어요.</p>
+</div></section>
+
+<div class="wrap"><p class="foot">기준값은 미용 분야에서 흔히 쓰는 비율(삼정 1:1:1, 오안 1:1:1:1:1, 입술 1:1.6 등)을 참고한 것이고, 사람마다 매력 기준은 달라요. 랜드마크 모델은 머리카락 경계를 잡지 못해 이마(상안부)는 측정 가능한 범위까지만 재요.</p></div>
+
+<!--ASSETS-->
+<script src="mp/face_mesh.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),st=$('#status'),prog=$('#prog'),vid=$('#vid'),stage=$('#stage'),hint=$('#hint');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let fm=null,ready=false,resolver=null,last=null,cur=null,lastV=null;
+let live=false,stream=null,scanning=null,busy=false;
+const show={mesh:true,thirds:true,fifths:false,axis:true,mirror:false};
+const togNames={mesh:'메시',thirds:'삼정',fifths:'오안',axis:'대칭축',mirror:'좌우 비교'};
+
+function status(t,b){st.textContent=t;st.dataset.busy=b?'1':''}
+function setProg(p){prog.hidden=p==null;prog.firstElementChild.style.width=((p||0)*100)+'%'}
+
+async function init(){
+  if(typeof FaceMesh==='undefined'){status('분석 엔진 파일을 불러오지 못했어요. 새로고침해 주세요.');return}
+  try{
+    const blobs={};const A=window.__MPA||{};
+    for(const k in A){const bin=atob(A[k]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);blobs[k]=URL.createObjectURL(new Blob([u]))}
+    fm=new FaceMesh({locateFile:f=>blobs[f]||('mp/'+f)});
+    fm.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:0.5,minTrackingConfidence:0.5,selfieMode:false});
+    fm.onResults(r=>{const f=r.multiFaceLandmarks&&r.multiFaceLandmarks[0];if(resolver){const x=resolver;resolver=null;x(f||null)}});
+    status('분석 엔진 불러오는 중 (약 10MB, 처음 한 번만)',1);
+    await fm.initialize();
+    ready=true;status('준비 완료. 카메라를 켜거나 사진, 영상을 올려 주세요.');
+  }catch(e){status('분석 엔진을 불러오지 못했어요: '+(e&&e.message||e))}
+}
+function detect(src){return new Promise(async res=>{resolver=res;try{await fm.send({image:src})}catch(e){resolver=null;res(null)}})}
+function toCanvas(src,w,h){const s=Math.min(1,1280/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
+
+/* ---------- 분석 ---------- */
+const MID=[10,151,9,8,168,6,197,195,5,4,1,2,164,0,13,14,17,18,200,199,175,152];
+const PAIRS={
+ '눈':[[33,263],[133,362],[159,386],[145,374],[160,387],[144,373],[158,385],[153,380]],
+ '눈썹':[[70,300],[63,293],[105,334],[66,296],[107,336]],
+ '코':[[129,358],[64,294],[98,327],[48,278]],
+ '입':[[61,291],[40,270],[37,267],[91,321],[84,314]],
+ '턱선':[[234,454],[132,361],[58,288],[172,397],[136,365],[150,379],[149,378],[176,400]]
+};
+const med=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):NaN};
+
+function geom(L,w,h){
+  const P=L.map(p=>({x:p.x*w,y:p.y*h,z:p.z*w}));
+  const av=(...k)=>({x:k.reduce((s,i)=>s+P[i].x,0)/k.length,y:k.reduce((s,i)=>s+P[i].y,0)/k.length});
+  const eR=av(33,133),eL=av(362,263);
+  const ang=Math.atan2(eL.y-eR.y,eL.x-eR.x),c={x:(eR.x+eL.x)/2,y:(eR.y+eL.y)/2};
+  const rot=(p,a)=>{const cs=Math.cos(a),sn=Math.sin(a);return{x:c.x+(p.x-c.x)*cs-(p.y-c.y)*sn,y:c.y+(p.x-c.x)*sn+(p.y-c.y)*cs}};
+  const R=P.map(p=>rot(p,-ang));
+  const mid=MID.reduce((s,i)=>s+R[i].x,0)/MID.length;
+  const W=Math.abs(R[454].x-R[234].x);
+  return{P,R,un:p=>rot(p,ang),mid,W,yaw:(R[1].x-(R[234].x+R[454].x)/2)/W,roll:ang*180/Math.PI};
+}
+
+function measure(g){
+  const {R,mid,W}=g;
+  const dx=(a,b)=>Math.abs(R[a].x-R[b].x),dy=(a,b)=>Math.abs(R[a].y-R[b].y);
+  const v={};
+  v.up=dy(10,9);v.midT=dy(9,2);v.low=dy(2,152);v.thirdLM=v.low/v.midT;
+  const eRw=dx(33,133),eLw=dx(362,263),eAvg=(eRw+eLw)/2;
+  v.f=[dx(234,33),eRw,dx(133,362),eLw,dx(263,454)].map(x=>x/eAvg);
+  v.interEye=v.f[2];v.outer=(v.f[0]+v.f[4])/2;
+  v.wh=W/((v.midT+v.low)*1.5);
+  v.jaw=dx(172,397)/W;v.forehead=dx(103,332)/W;
+  const a=Math.atan2(R[136].y-R[152].y,R[136].x-R[152].x),b=Math.atan2(R[365].y-R[152].y,R[365].x-R[152].x);
+  v.chin=Math.abs((a-b)*180/Math.PI);if(v.chin>180)v.chin=360-v.chin;
+  v.eyeOpen=((dy(159,145)/eRw)+(dy(386,374)/eLw))/2;
+  v.tilt=(Math.atan2(R[133].y-R[33].y,dx(133,33))+Math.atan2(R[362].y-R[263].y,dx(263,362)))*90/Math.PI;
+  v.browEye=((dy(105,159)/eRw)+(dy(334,386)/eLw))/2;
+  const nw=Math.max(dx(129,358),dx(64,294),dx(98,327),dx(48,278));
+  v.noseW=nw/dx(133,362);v.noseLen=dy(168,2)/v.midT;v.noseDev=(R[1].x-mid)/W*100;
+  const mw=dx(61,291);
+  v.mouthNose=mw/nw;v.mouthPupil=R[473]?mw/dx(468,473):NaN;
+  v.lips=dy(14,17)/Math.max(1e-6,dy(0,13));v.chinPh=dy(17,152)/Math.max(1e-6,dy(2,0));
+  v.corner=Math.atan2((R[13].y+R[14].y)/2-(R[61].y+R[291].y)/2,mw/2)*180/Math.PI;
+  v.sym={};let all=[];
+  for(const k in PAIRS){const arr=PAIRS[k].map(([p,q])=>{const l=mid-R[p].x,r=R[q].x-mid;return(Math.abs(l-r)+Math.abs(R[p].y-R[q].y))/W*100});v.sym[k]=arr.reduce((s,x)=>s+x,0)/arr.length;all=all.concat(arr)}
+  v.symAll=all.reduce((s,x)=>s+x,0)/all.length;
+  const P=g.P;v.noseProj=(((P[234].z+P[454].z)/2)-P[1].z)/W;
+  return v;
+}
+function combine(list){
+  if(list.length===1)return list[0];
+  const o={};
+  for(const k of Object.keys(list[0])){const x=list[0][k];
+    if(typeof x==='number')o[k]=med(list.map(e=>e[k]));
+    else if(Array.isArray(x))o[k]=x.map((_,i)=>med(list.map(e=>e[k][i])));
+    else{o[k]={};for(const j in x)o[k][j]=med(list.map(e=>e[k][j]))}}
+  return o;
+}
+const sc=(val,ideal,tol)=>Math.round(100*Math.exp(-Math.pow((val-ideal)/tol,2)/2));
+const f2=x=>isFinite(x)?x.toFixed(2):'-';
+function metrics(v){
+  const M=[
+   ['얼굴형','가로 대 세로 비율',v.wh,0.70,0.06,f2(v.wh),'갸름하고 긴 편','넓고 짧은 편'],
+   ['얼굴형','하관 너비 (광대 대비)',v.jaw,0.78,0.06,f2(v.jaw),'턱선이 좁은 V라인 쪽','턱이 넓은 편'],
+   ['얼굴형','이마 너비 (광대 대비)',v.forehead,0.62,0.07,f2(v.forehead),'이마가 좁은 편','이마가 넓은 편'],
+   ['삼정','하안부 대 중안부',v.thirdLM,1.0,0.12,'1 : '+f2(v.thirdLM),'하관이 짧은 편','하관이 긴 편'],
+   ['오안','눈 사이 거리 (눈 너비 대비)',v.interEye,1.0,0.15,f2(v.interEye),'눈 사이가 가까운 편','눈 사이가 먼 편'],
+   ['오안','눈 바깥 여백 (눈 너비 대비)',v.outer,1.0,0.25,f2(v.outer),'얼굴 대비 눈이 큰 편','얼굴 대비 눈이 작은 편'],
+   ['눈','눈 세로 대 가로',v.eyeOpen,0.33,0.07,f2(v.eyeOpen),'가로로 긴 눈매','동그랗고 큰 눈매'],
+   ['눈','눈꼬리 각도',v.tilt,5,4,v.tilt.toFixed(1)+'°','눈꼬리가 내려간 편','눈꼬리가 올라간 편'],
+   ['눈','눈썹과 눈 간격 (눈 너비 대비)',v.browEye,0.55,0.15,f2(v.browEye),'눈썹이 눈에 가까운 편','눈썹이 높은 편'],
+   ['코','코 너비 (눈 사이 대비)',v.noseW,1.0,0.15,f2(v.noseW),'콧볼이 좁은 편','콧볼이 넓은 편'],
+   ['코','코 길이 (중안부 대비)',v.noseLen,0.78,0.08,f2(v.noseLen),'코가 짧은 편','코가 긴 편'],
+   ['코','코 중심 편차',v.noseDev,0,1.5,v.noseDev.toFixed(1)+'%','코끝이 한쪽으로 치우침','코끝이 한쪽으로 치우침'],
+   ['입','입 너비 (코 너비 대비)',v.mouthNose,1.5,0.2,f2(v.mouthNose),'입이 작은 편','입이 큰 편'],
+   ['입','입 너비 (동공 거리 대비)',v.mouthPupil,1.0,0.12,f2(v.mouthPupil),'입이 작은 편','입이 큰 편'],
+   ['입','윗입술 대 아랫입술',v.lips,1.6,0.4,'1 : '+f2(v.lips),'윗입술이 도톰한 편','아랫입술이 도톰한 편'],
+   ['입','인중 대 턱 길이',v.chinPh,2.0,0.4,'1 : '+f2(v.chinPh),'인중이 긴 편','턱이 긴 편'],
+   ['입','입꼬리 각도',v.corner,2,4,v.corner.toFixed(1)+'°','입꼬리가 처진 편','입꼬리가 올라간 편'],
+   ['대칭','전체 비대칭도',v.symAll,0,2.5,v.symAll.toFixed(1)+'%','','비대칭이 있는 편',0]
+  ];
+  for(const k in v.sym)M.push(['대칭',k+' 비대칭도',v.sym[k],0,2.5,v.sym[k].toFixed(1)+'%','',k+' 좌우 차이가 있는 편',0]);
+  return M.filter(m=>isFinite(m[2])).map(m=>({g:m[0],n:m[1],v:m[2],i:m[3],t:m[4],s:m[5],lo:m[6],hi:m[7],from0:m[8]===0,score:sc(m[2],m[3],m[4])}));
+}
+function faceShape(v){
+  if(v.wh>0.78&&v.jaw>0.82)return['각진형','얼굴이 넓고 턱선이 각진 편'];
+  if(v.wh>0.78)return['둥근형','가로 폭이 넓고 부드러운 윤곽'];
+  if(v.wh<0.62)return['긴 얼굴형','세로가 긴 편'];
+  if(v.jaw<0.74&&v.forehead>0.6)return['하트형','이마는 넓고 턱이 좁은 역삼각 윤곽'];
+  return['계란형','가로세로 균형이 좋은 윤곽'];
+}
+
+/* ---------- 시술 가격 (만원, 2026 온라인 비교 자료 기준 대략 범위) ---------- */
+const z=(x,i,t)=>(x-i)/t;
+const PRICES=[
+ {c:'눈',n:'쌍꺼풀 (매몰법)',lo:50,hi:120,w:v=>z(v.eyeOpen,0.33,0.07)<-1.2&&'가로로 긴 눈매'},
+ {c:'눈',n:'쌍꺼풀 (절개법)',lo:100,hi:250},
+ {c:'눈',n:'앞트임',lo:50,hi:100,w:v=>z(v.interEye,1,0.15)>1.2&&'눈 사이가 먼 편'},
+ {c:'눈',n:'뒤트임',lo:50,hi:100,w:v=>z(v.outer,1,0.25)>1.2&&'얼굴 대비 눈이 작은 편'},
+ {c:'코',n:'콧볼 축소',lo:50,hi:150,w:v=>z(v.noseW,1,0.15)>1.2&&'콧볼이 넓은 편'},
+ {c:'코',n:'콧대 높이기 (융비술)',lo:100,hi:350},
+ {c:'코',n:'코끝 성형',lo:100,hi:300},
+ {c:'코',n:'복합 코성형 (콧대와 코끝)',lo:250,hi:600,w:v=>Math.abs(v.noseDev)>2.5&&'코 중심이 치우친 편'},
+ {c:'코',n:'코 필러 (비수술)',lo:10,hi:150},
+ {c:'윤곽',n:'사각턱 축소',lo:350,hi:650,w:v=>z(v.jaw,0.78,0.06)>1.3&&'턱이 넓은 편'},
+ {c:'윤곽',n:'광대 축소',lo:400,hi:750,w:v=>z(v.wh,0.70,0.06)>1.3&&v.jaw<=0.84&&'가로 폭이 넓은 편'},
+ {c:'윤곽',n:'턱끝 성형',lo:200,hi:450,w:v=>Math.abs(z(v.chinPh,2,0.4))>1.3&&(v.chinPh>2?'턱이 긴 편':'턱이 짧은 편')},
+ {c:'윤곽',n:'윤곽 3종 (사각턱, 광대, 턱끝)',lo:700,hi:1500},
+ {c:'비수술',n:'사각턱 보톡스 (1회)',lo:5,hi:15,w:v=>z(v.jaw,0.78,0.06)>0.8&&'턱이 넓은 편'},
+];
+const won=m=>m>=10000?(m/10000).toFixed(m%10000?1:0)+'억':m.toLocaleString('ko-KR')+'만';
+function renderEst(v){
+  const items=PRICES.map((p,i)=>({...p,i,why:p.w?p.w(v):false}));
+  $('#cats').innerHTML=['눈','코','윤곽','비수술'].map(c=>`<div class="cat"><h3>${c}</h3>${items.filter(p=>p.c===c).map(p=>
+    `<label class="it"><input type="checkbox" data-i="${p.i}"${p.why?' checked':''}><span><span class="nm">${esc(p.n)}</span>${p.why?`<span class="why">분석: ${esc(p.why)}</span>`:''}</span><span class="pr">${p.lo}~${p.hi}만 원</span></label>`).join('')}</div>`).join('');
+  $('#est').hidden=false;sumEst();
+}
+function sumEst(){
+  let lo=0,hi=0,n=0;
+  for(const c of document.querySelectorAll('#cats input:checked')){const p=PRICES[+c.dataset.i];lo+=p.lo;hi+=p.hi;n++}
+  $('#total').textContent=n?`${won(lo)} ~ ${won(hi)} 원`:'0원';
+  $('#cnt').textContent=n?`${n}개 항목 합산`:'항목을 체크해 보세요';
+}
+$('#cats').addEventListener('change',sumEst);
+
+/* ---------- 그리기 ---------- */
+function overlay(g,lw,r){
+  const {R,un,mid,P}=g;
+  const line=(a,b,col,dash)=>{const A=un(a),B=un(b);ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash?[lw*4,lw*3]:[]);ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke()};
+  const x0=R[234].x-g.W*0.08,x1=R[454].x+g.W*0.08;
+  if(show.mesh){ctx.fillStyle='rgba(47,214,168,.85)';for(let i=0;i<468;i++){ctx.beginPath();ctx.arc(P[i].x,P[i].y,r,0,7);ctx.fill()}
+    if(P[468]){ctx.strokeStyle='#2fd6a8';ctx.lineWidth=lw;ctx.setLineDash([]);for(const c of[468,473]){const rr=Math.hypot(P[c+1].x-P[c].x,P[c+1].y-P[c].y);ctx.beginPath();ctx.arc(P[c].x,P[c].y,rr,0,7);ctx.stroke()}}}
+  if(show.thirds){for(const k of[10,9,2,152])line({x:x0,y:R[k].y},{x:x1,y:R[k].y},'#ffd166',true);
+    if(!live){const lab=['상','중','하'],ys=[10,9,2,152];ctx.fillStyle='#ffd166';ctx.font=`700 ${Math.round(lw*9)}px sans-serif`;ctx.textAlign='right';ctx.textBaseline='middle';
+    for(let i=0;i<3;i++){const p=un({x:x0-lw*2,y:(R[ys[i]].y+R[ys[i+1]].y)/2});ctx.fillText(lab[i],p.x,p.y)}}}
+  if(show.fifths){const yt=R[105].y-g.W*0.05,yb=R[2].y;for(const k of[234,33,133,362,263,454])line({x:R[k].x,y:yt},{x:R[k].x,y:yb},'#7cc6ff',true)}
+  if(show.axis)line({x:mid,y:R[10].y-g.W*0.12},{x:mid,y:R[152].y+g.W*0.08},'#ff4f78',false);
+  if(show.mirror){ctx.setLineDash([]);const rr=r*2.5;
+    for(const k in PAIRS)for(const[p,q]of PAIRS[k]){const m=un({x:2*mid-R[p].x,y:R[p].y}),t=un(R[q]);
+      ctx.strokeStyle='#ff4f78';ctx.lineWidth=lw;ctx.beginPath();ctx.arc(m.x,m.y,rr,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(t.x,t.y);ctx.stroke();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(t.x,t.y,rr*0.6,0,7);ctx.fill()}}
+  ctx.setLineDash([]);
+}
+function draw(){
+  if(!cur||live)return;
+  const {img,g}=cur,P=g.P;
+  let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;for(let i=0;i<468;i++){bx0=Math.min(bx0,P[i].x);bx1=Math.max(bx1,P[i].x);by0=Math.min(by0,P[i].y);by1=Math.max(by1,P[i].y)}
+  const pad=(bx1-bx0)*0.4;bx0=Math.max(0,bx0-pad);bx1=Math.min(img.width,bx1+pad);by0=Math.max(0,by0-pad*1.3);by1=Math.min(img.height,by1+pad*0.7);
+  const cw=Math.round(bx1-bx0),ch=Math.round(by1-by0);
+  cv.width=cw;cv.height=ch;ctx.setTransform(1,0,0,1,-bx0,-by0);ctx.drawImage(img,0,0);
+  overlay(g,Math.max(1.5,cw/320),Math.max(1,cw/500));
+  ctx.setTransform(1,0,0,1,0,0);
+}
+function buildToggles(){const t=$('#tog');t.hidden=false;t.innerHTML=Object.keys(togNames).map(k=>`<button data-k="${k}" aria-pressed="${show[k]}">${togNames[k]}</button>`).join('')}
+$('#tog').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;show[k]=!show[k];b.setAttribute('aria-pressed',show[k]);draw()});
+
+/* ---------- 결과 화면 ---------- */
+function bar(m){
+  const lo=m.from0?0:m.i-2*m.t,hi=m.from0?4*m.t:m.i+2*m.t;
+  const pc=x=>Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100));
+  const zl=pc(m.from0?0:m.i-m.t),zr=pc(m.i+m.t);
+  const note=m.score<70?(m.v<m.i?m.lo:m.hi):'기준에 가까워요';
+  const unit=m.s.endsWith('°')?'°':m.s.endsWith('%')?'%':'';
+  const ideal=m.from0?'0%에 가까울수록 대칭':'기준 '+(m.s.startsWith('1 :')?'1 : ':'')+m.i+unit;
+  return `<div class="m"><div class="mh"><b>${esc(m.n)}</b><span>${esc(m.s)}</span></div>
+  <div class="tr"><i class="z" style="left:${zl}%;width:${zr-zl}%"></i>${m.from0?'':`<i class="c" style="left:${pc(m.i)}%"></i>`}<i class="v" style="left:${pc(m.v)}%"></i></div>
+  <div class="mf"><span>${esc(ideal)}</span><span>${m.score}점</span></div><p>${esc(note)}</p></div>`;
+}
+function segBar(parts,labels,colors){
+  const tot=parts.reduce((s,x)=>s+x,0);
+  return `<div class="seg">${parts.map((p,i)=>`<div style="width:${p/tot*100}%;background:${colors[i%colors.length]}">${labels[i]}</div>`).join('')}</div>
+  <div class="segl">${parts.map((p,i)=>`<span>${labels[i]} ${(p/(parts[1]||1)).toFixed(2)}</span>`).join('')}</div>`;
+}
+function render(v,info){
+  const M=metrics(v);
+  const scored=M.filter(m=>!(m.g==='대칭'&&m.n!=='전체 비대칭도'));
+  const total=Math.round(scored.reduce((s,m)=>s+m.score,0)/scored.length);
+  const [shape,shapeDesc]=faceShape(v);
+  const sorted=[...scored].sort((a,b)=>b.score-a.score);
+  const good=sorted.slice(0,3),diff=sorted.slice(-3).reverse().filter(m=>m.score<75);
+  const C=2*Math.PI*52,off=C*(1-total/100);
+  let warn='';
+  if(Math.abs(info.yaw)>0.035)warn+=`<div class="warn">얼굴이 정면에서 조금 돌아가 있어요(${(info.yaw*100).toFixed(1)}%). 대칭과 오안 결과가 부정확할 수 있어요.</div>`;
+  if(info.frames)warn+=`<div class="warn g">${info.total}프레임 중 정면에 가까운 ${info.frames}프레임의 중앙값으로 분석했어요.</div>`;
+  $('#summary').innerHTML=`<div class="score">
+    <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" stroke="var(--line)" stroke-width="12" fill="none"/><circle cx="60" cy="60" r="52" stroke="var(--acc)" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg><b>${total}</b></div>
+    <div><h2>${esc(shape)}</h2><p>${esc(shapeDesc)}. 종합 점수는 기준 비율과 얼마나 가까운지를 평균한 값이에요.</p>
+    <div class="chips">${good.map(m=>`<span class="chip">${esc(m.n)}</span>`).join('')}${diff.map(m=>`<span class="chip w">${esc(m.v<m.i?m.lo:m.hi)}</span>`).join('')}</div></div>
+  </div>${warn}`;
+  const colors=['#2b1640','#ff4f78','#2fd6a8','#ff4f78','#2b1640'];
+  $('#groups').innerHTML=['얼굴형','삼정','오안','눈','코','입','대칭'].map(gn=>{
+    const ms=M.filter(m=>m.g===gn);if(!ms.length)return'';
+    const avg=Math.round(ms.reduce((s,m)=>s+m.score,0)/ms.length);
+    let pre='',post='';
+    if(gn==='삼정')pre=segBar([v.up,v.midT,v.low],['상안(측정범위)','중안','하안'],['#8a7a99','#2b1640','#ff4f78'])+'<p style="font-size:13px;color:var(--mute);margin:0">상안부는 머리카락 경계를 잡지 못해 실제보다 짧게 나와요. 그래서 점수는 중안 대 하안만 반영해요.</p>';
+    if(gn==='오안')pre=segBar(v.f,['여백','눈','미간','눈','여백'],colors);
+    if(gn==='얼굴형')post=`<div class="m"><div class="mh"><b>턱 끝 각도</b><span>${v.chin.toFixed(0)}°</span></div><p>작을수록 뾰족한 턱, 클수록 둥근 턱이에요. (참고값)</p></div><div class="m"><div class="mh"><b>코 돌출 지수</b><span>${f2(v.noseProj)}</span></div><p>얼굴 너비 대비 코끝이 앞으로 나온 정도의 추정값이에요. (참고값)</p></div>`;
+    return `<div class="grp"><h3>${gn}<span>${avg}점</span></h3>${pre}${ms.map(bar).join('')}${post}</div>`;
+  }).join('');
+  last={total,shape,M};lastV=v;
+  renderEst(v);
+  $('#copy').hidden=false;
+}
+$('#copy').addEventListener('click',async()=>{
+  if(!last)return;
+  let t=`얼굴 분석 결과\n종합 ${last.total}점, 얼굴형 ${last.shape}\n`+last.M.map(m=>`${m.g} | ${m.n}: ${m.s} (${m.score}점)`).join('\n');
+  t+='\n\n시술 참고 견적: '+$('#total').textContent;
+  try{await navigator.clipboard.writeText(t);status('결과를 복사했어요.')}catch(e){status('복사가 막혀 있어요. 화면을 길게 눌러 직접 복사해 주세요.')}
+});
+
+/* ---------- 실시간 카메라 ---------- */
+function stopCam(){live=false;scanning=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}vid.hidden=true;hint.hidden=true;$('#guide').hidden=true;stage.classList.remove('live');$('#scan').hidden=true;$('#cam').textContent='카메라 켜기'}
+$('#cam').addEventListener('click',async()=>{
+  if(live){stopCam();if(cur)draw();else{cv.hidden=true;$('#drop').hidden=false}return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('이 화면에서는 카메라를 쓸 수 없어요. 사진이나 영상을 올려 주세요.');return}
+  if(!await waitReady())return;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}},audio:false});
+  }catch(e){status('카메라를 켜지 못했어요. 브라우저의 카메라 권한을 확인해 주세요. ('+(e.name||e)+')');return}
+  vid.srcObject=stream;await vid.play();
+  live=true;fm.reset();$('#drop').hidden=true;vid.hidden=false;cv.hidden=false;hint.hidden=false;$('#guide').hidden=false;stage.classList.add('live');
+  $('#scan').hidden=false;$('#cam').textContent='카메라 끄기';$('#tog').hidden=true;
+  status('얼굴을 점선 안에 맞추고 스캔 시작을 눌러 주세요.');
+  loop();
+});
+async function loop(){
+  if(!live)return;
+  if(!busy&&vid.readyState>=2){
+    busy=true;
+    const w=vid.videoWidth,h=vid.videoHeight;
+    const L=await detect(vid);
+    busy=false;
+    if(!live)return;
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    ctx.clearRect(0,0,w,h);
+    if(L){
+      const g=geom(L,w,h);
+      overlay(g,Math.max(1.5,w/450),Math.max(1,w/700));
+      const small=g.W<w*0.28,turned=Math.abs(g.yaw)>0.04;
+      if(scanning){
+        const el=(performance.now()-scanning.t0)/scanning.dur;setProg(Math.min(1,el));
+        scanning.total++;
+        if(Math.abs(g.yaw)<0.05){const ay=Math.abs(g.yaw),take=ay<scanning.bestYaw;if(take)scanning.bestYaw=ay;scanning.frames.push({g,v:measure(g),c:take?toCanvas(vid,w,h):null})}
+        hint.textContent=turned?'고개를 정면 쪽으로':'좋아요, 그대로 살짝만 움직여요';
+        if(el>=1)finishScan();
+      }else{
+        hint.textContent=small?'조금 더 가까이 와 주세요':turned?'정면을 봐 주세요':`정면 OK, 실시간 대칭도 ${measure(g).symAll.toFixed(1)}%`;
+      }
+    }else hint.textContent='얼굴을 찾는 중';
+  }
+  requestAnimationFrame(loop);
+}
+$('#scan').addEventListener('click',()=>{if(!live||scanning)return;scanning={t0:performance.now(),dur:4000,frames:[],total:0,bestYaw:1};$('#scan').hidden=true;status('스캔 중이에요. 4초 동안 정면을 보며 아주 살짝 움직여 주세요.',1)});
+function finishScan(){
+  const s=scanning;scanning=null;setProg(null);
+  if(!s.frames.length){status('정면 프레임을 충분히 찾지 못했어요. 다시 스캔해 주세요.');$('#scan').hidden=false;return}
+  s.frames.sort((a,b)=>Math.abs(a.g.yaw)-Math.abs(b.g.yaw));
+  const best=Math.abs(s.frames[0].g.yaw);
+  const front=s.frames.filter(f=>Math.abs(f.g.yaw)<=Math.max(0.03,best+0.01)).slice(0,30);
+  const v=combine(front.map(f=>f.v));
+  const shot=s.frames.find(f=>f.c);
+  const front0=front;
+  stopCam();
+  cur={img:shot.c,g:shot.g};cv.hidden=false;buildToggles();draw();
+  render(v,{yaw:shot.g.yaw,frames:front.length,total:s.total});
+  status('스캔 완료. 다시 하려면 카메라 켜기를 눌러 주세요.');
+}
+
+/* ---------- 사진, 영상 ---------- */
+function showStill(){if(live)stopCam();$('#drop').hidden=true;cv.hidden=false}
+async function waitReady(){while(!ready){if(!fm)return false;await new Promise(r=>setTimeout(r,200))}return true}
+$('#fImg').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(live)stopCam();
+  status('사진 읽는 중',1);
+  const url=URL.createObjectURL(f);const im=new Image();
+  im.onload=async()=>{
+    const c=toCanvas(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(url);
+    if(!await waitReady())return;
+    status('얼굴 찾는 중',1);fm.reset();
+    const L=await detect(c);
+    if(!L){status('얼굴을 찾지 못했어요. 얼굴이 크고 밝게 나온 정면 사진으로 다시 시도해 주세요.');return}
+    const g=geom(L,c.width,c.height);cur={img:c,g};showStill();buildToggles();draw();
+    render(measure(g),{yaw:g.yaw});status('분석 완료. 아래 버튼으로 선을 켜고 끌 수 있어요.');
+  };
+  im.onerror=()=>status('이 사진 형식은 열 수 없어요. JPG나 PNG로 시도해 주세요.');
+  im.src=url;
+});
+$('#fVid').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(live)stopCam();
+  const v2=document.createElement('video');v2.muted=true;v2.playsInline=true;v2.preload='auto';
+  const url=URL.createObjectURL(f);v2.src=url;
+  status('영상 읽는 중',1);
+  try{await new Promise((res,rej)=>{v2.onloadeddata=res;v2.onerror=()=>rej(new Error('영상 형식을 열 수 없어요'))})}catch(err){status(err.message);return}
+  if(!await waitReady())return;
+  const dur=Math.min(v2.duration||0,20),n=Math.max(1,Math.min(60,Math.round(dur/0.25)));
+  const seek=t=>new Promise(r=>{const h=()=>{v2.removeEventListener('seeked',h);r()};v2.addEventListener('seeked',h);v2.currentTime=t});
+  fm.reset();const frames=[];
+  for(let i=0;i<n;i++){
+    await seek(Math.min(dur-0.05,(i+0.5)*dur/n));
+    const c=toCanvas(v2,v2.videoWidth,v2.videoHeight);
+    status(`프레임 분석 중 ${i+1}/${n}`,1);setProg((i+1)/n);
+    const L=await detect(c);if(L){const g=geom(L,c.width,c.height);frames.push({c,g})}
+  }
+  setProg(null);URL.revokeObjectURL(url);
+  if(!frames.length){status('영상에서 얼굴을 찾지 못했어요.');return}
+  frames.sort((a,b)=>Math.abs(a.g.yaw)-Math.abs(b.g.yaw));
+  const best=Math.abs(frames[0].g.yaw);
+  const front=frames.filter(fr=>Math.abs(fr.g.yaw)<=Math.max(0.03,best+0.01)).slice(0,15);
+  const v=combine(front.map(fr=>measure(fr.g)));
+  cur={img:front[0].c,g:front[0].g};showStill();buildToggles();draw();
+  render(v,{yaw:front[0].g.yaw,frames:front.length,total:frames.length});
+  status('분석 완료. 가장 정면인 프레임을 보여주고 있어요.');
+});
+
+init();
+}
+</script>
+</body>
+</html>
